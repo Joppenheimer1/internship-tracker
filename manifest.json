@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Internship Tracker",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Save internship and job postings in one click, track application status, and get deadline reminders.",
   "icons": {
     "16": "icons/icon16.png",
@@ -30,8 +30,9 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.linkedin.com/jobs/*",
+        "https://www.linkedin.com/*",
         "https://*.joinhandshake.com/*",
+        "https://joinhandshake.com/*",
         "https://*.indeed.com/*",
         "https://*.myworkdayjobs.com/*",
         "https://boards.greenhouse.io/*",

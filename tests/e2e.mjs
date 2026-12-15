@@ -36,7 +36,7 @@ for (let i = 0; i < 50 && !browser; i++) {
 const bs = await browser.newBrowserCDPSession();
 const { id: extId } = await bs.send('Extensions.loadUnpacked', { path: EXT });
 const ctx = browser.contexts()[0];
-const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html' };
+const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html' };
 await ctx.route(/^https:\/\//, (route) => {
   const u = new URL(route.request().url());
   const f = routes[u.hostname] || process.env['FX_' + u.hostname];
@@ -132,6 +132,72 @@ await step('unlisted site: no auto button, toolbar-style injection opens panel',
   assert.equal(a.title, 'Backend Engineering Intern');
   assert.equal(a.salary, '$30/hour');
   assert.equal(a.deadline, '2027-04-01');
+});
+
+const hsDetail = (title, company, place, pay, by, desc) => `
+  <div class="sc-hdr"><a href="/e/1"><img alt="${company} logo" src="x.png"></a><a href="/e/1">${company}</a>
+    <h1>${title}</h1><div><span>Posted today</span></div></div>
+  <div class="sc-facts"><div><span>${place}</span></div><div><span>${pay}</span></div><div><span>Apply by ${by}</span></div><button>Apply</button></div>
+  <div class="sc-desc"><h3>Job description</h3><div><p>${desc}</p></div></div>`;
+// Mimic a single-page app: URL changes first, the new job renders a moment later.
+const spaClick = (pg, url, html, delay = 600) => pg.evaluate(([url, html, delay]) => {
+  history.pushState({}, '', url);
+  setTimeout(() => { document.querySelector('.sc-detail').innerHTML = html; }, delay);
+}, [url, html, delay]);
+const panel = page.locator('#internship-tracker-root form');
+const field = (n) => panel.locator(`[name=${n}]`).inputValue();
+
+await step('Handshake: title, company, location, pay, deadline autofill from the open job', async () => {
+  await page.goto('https://app.joinhandshake.com/stu/jobs/333');
+  await page.waitForTimeout(700);
+  await page.mouse.click(fabBox.x, fabBox.y);
+  await page.waitForTimeout(300);
+  assert.equal(await field('title'), 'Policy Research Intern');
+  assert.equal(await field('company'), 'City of Boston');
+  assert.equal(await field('location'), 'Boston, MA');
+  assert.equal(await field('salary'), '$22/hr');
+  assert.equal(await field('deadline'), '2027-01-20');
+  if (shots) await page.screenshot({ path: `${shots}/9-handshake.png` });
+  await panel.locator('button[type=submit]').click();
+  await page.waitForTimeout(2200); // panel auto-closes after saving
+});
+await step('Handshake: second job without refreshing gets its own details and pay', async () => {
+  await spaClick(page, '/stu/jobs/222', hsDetail('Software Engineering Intern', 'Datadog', 'Hybrid, based in New York, NY', '$52/hr', 'February 2, 2027', 'Build monitoring tools.'));
+  await page.waitForTimeout(150); // click Save before the new job has rendered
+  await page.mouse.click(fabBox.x, fabBox.y);
+  await page.waitForTimeout(1200);
+  assert.equal(await field('title'), 'Software Engineering Intern');
+  assert.equal(await field('company'), 'Datadog');
+  assert.equal(await field('location'), 'New York, NY');
+  assert.equal(await field('salary'), '$52/hr');
+  assert.equal(await field('deadline'), '2027-02-02');
+  assert.equal(await field('url'), 'https://app.joinhandshake.com/stu/jobs/222');
+  assert.match(await field('description'), /Build monitoring tools/);
+});
+await step('Handshake: switching jobs while the form is open refills it', async () => {
+  await spaClick(page, '/stu/jobs/444', hsDetail('Finance Intern', 'Fidelity', 'Remote', 'No pay listed', 'March 1, 2027', 'Support FP&A.'));
+  await page.waitForTimeout(1800);
+  assert.equal(await field('title'), 'Finance Intern');
+  assert.equal(await field('company'), 'Fidelity');
+  assert.equal(await field('location'), 'Remote');
+  assert.equal(await field('salary'), ''); // not carried over from the previous job
+  await panel.locator('button[type=submit]').click();
+  await page.waitForTimeout(400);
+  const hs = (await storage()).applications.filter((a) => a.source === 'handshake').map((a) => a.company).sort();
+  assert.deepEqual(hs, ['City of Boston', 'Fidelity']);
+  // clean up so the dashboard steps below start from the same data
+  await sw.evaluate(async () => { const r = await chrome.storage.local.get('applications');
+    await chrome.storage.local.set({ applications: r.applications.filter((a) => a.source !== 'handshake') }); });
+});
+await step('LinkedIn: going from the feed to a job without a reload shows the button', async () => {
+  await page.goto('https://www.linkedin.com/feed/');
+  await page.waitForTimeout(700);
+  const fabHidden = () => page.evaluate(() => { const r = document.getElementById('internship-tracker-root'); return !r || r.shadowRoot.querySelector('.fab').hidden; });
+  assert.equal(await fabHidden(), true);
+  await page.evaluate(() => history.pushState({}, '', '/jobs/search/?currentJobId=4012345678'));
+  await page.waitForTimeout(1200);
+  assert.equal(await fabHidden(), false);
+  assert.match(await page.evaluate(() => document.getElementById('internship-tracker-root').shadowRoot.querySelector('.lbl').textContent), /Saved/);
 });
 
 const dash = await ctx.newPage();

@@ -211,14 +211,31 @@
       },
     },
     handshake: {
-      test: (h) => /joinhandshake\.com$/.test(h),
-      parse(doc) {
+      test: (h) => /(^|\.)joinhandshake\.com$/.test(h),
+      jobLink: /\/(?:jobs|job-search|postings)\/\d+/,
+      // Handshake's class names are generated and change often, so this parser
+      // relies on page structure: the job heading, the employer link and short
+      // location-looking lines inside the job detail pane (not the results list).
+      parse(doc, loc) {
+        const titleEl = mainHeading(doc, this.jobLink);
+        const root = detailRoot(doc, titleEl, this.jobLink);
+        const title = clean(titleEl && titleEl.textContent);
+        let company = '';
+        for (const a of root.querySelectorAll('a[href*="/e/"], a[href*="/employers/"], a[href*="/emp/"]')) {
+          const t = clean(a.textContent);
+          if (t && t.length < 100 && t !== title) { company = t; break; }
+          const img = a.querySelector('img[alt]');
+          if (img && clean(img.alt)) { company = clean(img.alt).replace(/\s*logo$/i, ''); break; }
+        }
         return {
-          title: text(doc, ['[data-hook="job-title"]', 'h1']),
-          company: text(doc, ['[data-hook="employer-name"]', 'a[href*="/employers/"] h2', 'a[href*="/employers/"]', 'a[href*="/e/"]']),
-          location: text(doc, ['[data-hook="job-location"]', '[class*="location"]']),
-          deadline: findDeadline(text(doc, ['[data-hook="apply-by"]', '[class*="deadline"]'])),
-          _description: descFrom(doc, ['[data-hook="job-description"]', '[class*="description"]']),
+          title,
+          company,
+          location: findLocation(root, title),
+          salary: findSalary(rootText(root)),
+          deadline: findDeadline(rootText(root)),
+          _description: sectionText(root, /^(job description|description|about (the|this) (role|job|position|opportunity)|what you'?ll do)$/i) ||
+            descFrom(root, ['[class*="description" i]']) || blockText(root),
+          _scoped: true,
         };
       },
     },
@@ -269,7 +286,8 @@
         return {
           title: text(doc, ['.posting-headline h2', 'h2']),
           location: text(doc, ['.posting-categories .location', '.sort-by-location']),
-          _description: descFrom(doc, ['[data-qa="job-description"]', '.posting-page .section-wrapper', '.content .section-wrapper']),
+          _description: descFrom(doc, ['[data-qa="job-description"]']) ||
+            [...doc.querySelectorAll('.section-wrapper, .posting-description .section')].map(blockText).filter(Boolean).join('\n\n'),
           company: clean(logo && logo.getAttribute('alt')).replace(/\s*logo$/i, '') ||
             (slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : ''),
         };
@@ -299,6 +317,69 @@
     return { title, company, location: '', _description: best };
   }
 
+
+  // ---------- Detail-pane helpers (for split "list + detail" job boards) ----------
+  const rootText = (el) => (el ? el.textContent || '' : '');
+  const countJobLinks = (el, re) => {
+    let n = 0;
+    for (const a of el.querySelectorAll('a[href]')) if (re.test(a.getAttribute('href'))) n++;
+    return n;
+  };
+
+  /** The job's own heading: an h1 (or level-1/2 heading) that isn't a link in a results list. */
+  function mainHeading(doc, jobLinkRe) {
+    const cands = [...doc.querySelectorAll('h1, [role="heading"][aria-level="1"], h2, [role="heading"][aria-level="2"]')];
+    const ok = (h) => {
+      const t = clean(h.textContent);
+      if (t.length < 3 || t.length > 200 || /^handshake$/i.test(t)) return false;
+      if (h.closest('a, nav, header[role="banner"], [role="navigation"]')) return false;
+      return true;
+    };
+    return cands.find((h) => /^H1$/.test(h.tagName) && ok(h)) ||
+      cands.find((h) => h.getAttribute('aria-level') === '1' && ok(h)) ||
+      cands.find(ok) || null;
+  }
+
+  /** Climb from the heading to the largest ancestor that still holds only this job
+   *  (i.e. doesn't contain the results list with links to other jobs). */
+  function detailRoot(doc, titleEl, jobLinkRe) {
+    if (!titleEl) return doc.body || doc.documentElement;
+    let el = titleEl;
+    while (el.parentElement && el.parentElement !== doc.documentElement) {
+      if (jobLinkRe && countJobLinks(el.parentElement, jobLinkRe) >= 3) break;
+      el = el.parentElement;
+    }
+    return el;
+  }
+
+  const WORKPLACE_RE = /^(?:remote|hybrid|on-?site|in[- ]person)\b/i;
+  const PLACE_RE = /\b[A-Z][A-Za-z.'\- ]+,\s*(?:[A-Z]{2}|[A-Z][a-z]+)(?:\s+\d{5})?(?:,\s*(?:USA?|United States))?$/;
+  function findLocation(root, title) {
+    for (const el of root.querySelectorAll('span, div, p, li, dd')) {
+      if (el.children.length > 1) continue;
+      const t = clean(el.textContent);
+      if (!t || t.length > 80 || t === title || /\$|apply|posted|deadline/i.test(t)) continue;
+      if (WORKPLACE_RE.test(t) || PLACE_RE.test(t)) return t.replace(/^(?:onsite|on-site|in[- ]person|hybrid),?\s*based in\s*/i, '').replace(/^based in\s*/i, '');
+    }
+    return '';
+  }
+
+  /** Text of the section that follows a heading like "Job description". */
+  function sectionText(root, headingRe) {
+    for (const h of root.querySelectorAll('h2, h3, h4, [role="heading"], strong, b')) {
+      if (!headingRe.test(clean(h.textContent))) continue;
+      let box = h.parentElement;
+      const hl = clean(h.textContent).length;
+      while (box && box !== root && clean(box.textContent).length <= hl + 20) box = box.parentElement;
+      const t = blockText(box || root);
+      if (t.length > 40) return t;
+    }
+    return '';
+  }
+
+  const norm = (s) => clean(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const sameJob = (a, b) => { a = norm(a); b = norm(b); return !a || !b || a.includes(b) || b.includes(a); };
+
   function siteKey(hostname) {
     for (const [k, p] of Object.entries(sites)) if (p.test(hostname)) return k;
     return 'generic';
@@ -310,15 +391,20 @@
     const key = siteKey(loc.hostname);
     let site = {};
     try { site = key !== 'generic' ? sites[key].parse(doc, loc) : {}; } catch (e) { site = {}; }
-    const ld = fromJsonLd(doc);
+    let ld = fromJsonLd(doc);
     const gen = generic(doc);
+    // On single-page apps, JSON-LD / meta tags can still describe the first job
+    // that was loaded. Only trust them if they match the heading on screen.
+    const shown = clean(site.title) || clean(gen.title);
+    if (ld.title && !sameJob(ld.title, shown)) ld = {};
     const pick = (f) => clean(site[f]) || clean(ld[f]) || clean(gen[f]) || '';
 
-    const bodyText = (doc.body && (doc.body.innerText || doc.body.textContent)) || '';
-    const description = (site._description || ld._description || gen._description || '').slice(0, MAX_DESC);
-    const descText = description || bodyText;
-    const salary = pick('salary') || findSalary(descText);
-    const deadline = site.deadline || ld.deadline || findDeadline(bodyText);
+    // Known job boards show lists of other jobs (with their own salaries/dates),
+    // so never scan the whole page there; only the job's own description.
+    const bodyText = key === 'generic' ? ((doc.body && doc.body.textContent) || '') : '';
+    const description = (site._description || ld._description || (key === 'generic' ? gen._description : '') || '').slice(0, MAX_DESC);
+    const salary = pick('salary') || findSalary(description || (key === 'generic' ? bodyText : ''));
+    const deadline = site.deadline || ld.deadline || findDeadline(description) || findDeadline(bodyText);
 
     let url = site.url || loc.href;
     try { const u = new URL(url); ['trk', 'refId', 'trackingId', 'utm_source', 'utm_medium', 'utm_campaign'].forEach((p) => u.searchParams.delete(p)); url = u.toString(); } catch (_) { /* keep */ }
@@ -335,5 +421,16 @@
     };
   }
 
-  root.ITParsers = { parseJob, parseDate, findDeadline, findSalary, siteKey };
+  /** Whether to show the floating button on this URL (the script also runs on
+   *  non-job pages of these sites so it survives in-app navigation). */
+  function isJobPage(loc) {
+    const key = siteKey(loc.hostname);
+    const path = loc.pathname;
+    if (key === 'linkedin') return /^\/jobs\//.test(path) && (/\/jobs\/view\/\d+/.test(path) || /[?&]currentJobId=\d+/.test(loc.search));
+    if (key === 'handshake') return /\/(?:jobs|job-search|postings)\/\d+/.test(path) || /[?&](?:jobId|job_id)=\d+/.test(loc.search);
+    if (key === 'indeed') return /\/viewjob|\/rc\/clk|\/jobs/.test(path) || /[?&](?:jk|vjk)=/.test(loc.search);
+    return key !== 'generic';
+  }
+
+  root.ITParsers = { parseJob, isJobPage, parseDate, findDeadline, findSalary, siteKey };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -67,8 +67,8 @@ npm test
 npm run test:e2e
 ```
 
-- `npm test` runs the parser unit tests against the fixture pages (15 tests).
-- `npm run test:e2e` starts headless Chromium with the extension loaded and walks through the full flow: LinkedIn save and edit, duplicate handling, Greenhouse JSON-LD, the toolbar button on an unlisted site, then the dashboard (sorting, status changes, notes, search, filter, add, delete), CSV export, alarm scheduling, notifications, and the reminders on/off toggle (19 steps). It needs Playwright (`npm i -D playwright && npx playwright install chromium`). Job sites are served from `tests/fixtures`, so no network access is needed. Set `SHOTS_DIR=/some/dir` to save screenshots.
+- `npm test` runs the parser unit tests against the fixture pages (18 tests).
+- `npm run test:e2e` starts headless Chromium with the extension loaded and walks through the full flow: LinkedIn save and edit, duplicate handling, Handshake autofill and switching jobs without a reload, Greenhouse JSON-LD, the toolbar button on an unlisted site, then the dashboard (sorting, status changes, notes, search, filter, add, delete), CSV export, alarm scheduling, notifications, and the reminders on/off toggle (23 steps). It needs Playwright (`npm i -D playwright && npx playwright install chromium`). Job sites are served from `tests/fixtures`, so no network access is needed. Set `SHOTS_DIR=/some/dir` to save screenshots.
 
 Note: Chrome 137+ ignores the `--load-extension` flag, so the e2e script loads the extension through the DevTools protocol (`Extensions.loadUnpacked`). It also gives its temporary copy of the extension `<all_urls>` access, because a headless browser can't click the toolbar to grant `activeTab`. The shipped manifest does **not** ask for that access.
 

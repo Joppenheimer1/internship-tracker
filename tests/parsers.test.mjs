@@ -74,3 +74,28 @@ for (const [file, url] of cases) {
     if (typeof want === 'string') assert.equal(d, want); else assert.match(d, want);
   });
 }
+
+test('Handshake split view: reads the open job, not the list or stale JSON-LD', () => {
+  const j = load('handshake-split.html', 'https://app.joinhandshake.com/stu/jobs/333?searchId=x');
+  assert.equal(j.title, 'Policy Research Intern');
+  assert.equal(j.company, 'City of Boston');
+  assert.equal(j.location, 'Boston, MA');
+  assert.equal(j.salary, '$22/hr');
+  assert.equal(j.deadline, '2027-01-20');
+  assert.match(j.description, /^Job description\nSupport the Mayor's Office.*\n• Analyze datasets\n• Write policy memos$/s);
+});
+
+test('stale JSON-LD from another job is ignored', () => {
+  const dom = new JSDOM(readFileSync(new URL('./fixtures/greenhouse.html', import.meta.url), 'utf8').replace('<h1>Data Science Intern</h1>', '<h1>Security Engineer Intern</h1>'),
+    { url: 'https://job-boards.greenhouse.io/stripe/jobs/999' });
+  const j = parseJob(dom.window.document, new URL('https://job-boards.greenhouse.io/stripe/jobs/999'));
+  assert.equal(j.title, 'Security Engineer Intern');
+  assert.equal(j.salary, '');      // the $48-$55 belonged to the other job
+  assert.equal(j.deadline, '');
+});
+
+test('known job boards never take salary from the rest of the page', () => {
+  const html = '<html><body><h1>Ops Intern</h1><div>Acme</div><aside><a href="/jobs/1">A</a><a href="/jobs/2">B $99/hr</a><a href="/jobs/3">C</a></aside></body></html>';
+  const dom = new JSDOM(html, { url: 'https://www.linkedin.com/jobs/view/5/' });
+  assert.equal(parseJob(dom.window.document, new URL('https://www.linkedin.com/jobs/view/5/')).salary, '');
+});

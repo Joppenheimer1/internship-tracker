@@ -83,15 +83,31 @@
   });
 
   async function refreshFab() {
-    const parsed = window.ITParsers.parseJob(document, location);
+    const parsed = await freshParse();
     const r = await send({ type: 'IT_FIND_BY_URL', url: parsed.url });
     const saved = r && r.app;
     fab.classList.toggle('saved', !!saved);
     $('.lbl').textContent = saved ? `✓ Saved · ${saved.status}` : '＋ Save job';
   }
 
+  // After clicking another job, single-page sites change the URL before the new
+  // job is on screen. Wait (up to ~2.5s) until the heading differs from the
+  // job last read on a different URL.
+  let lastRead = { url: '', title: '' };
+  async function freshParse() {
+    let parsed = window.ITParsers.parseJob(document, location);
+    for (let i = 0; i < 10 && lastRead.url && lastRead.url !== location.href && parsed.title && parsed.title === lastRead.title; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      parsed = window.ITParsers.parseJob(document, location);
+    }
+    lastRead = { url: location.href, title: parsed.title };
+    return parsed;
+  }
+
+  let dirty = false;
   async function openPanel() {
-    const parsed = window.ITParsers.parseJob(document, location);
+    const parsed = await freshParse();
+    dirty = false;
     const existing = (await send({ type: 'IT_FIND_BY_URL', url: parsed.url }))?.app;
     const data = existing ? { ...parsed, ...existing } : { ...parsed, status: 'Saved', notes: '' };
     for (const el of form.elements) if (el.name) el.value = data[el.name] || '';
@@ -117,6 +133,7 @@
   $('.close').addEventListener('click', closePanel);
   $('.dash').addEventListener('click', () => send({ type: 'IT_OPEN_DASHBOARD' }));
   form.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); e.stopPropagation(); });
+  form.addEventListener('input', () => { dirty = true; });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
@@ -140,11 +157,31 @@
     }
   });
 
-  // Floating button only appears automatically on known job sites; on any other
-  // page the script is injected via the toolbar button and opens the panel directly.
-  const auto = window.ITParsers.siteKey(location.hostname) !== 'generic';
-  if (auto) { document.documentElement.appendChild(host); refreshFab(); } else { fab.hidden = true; }
+  // The floating button shows automatically on job pages of supported sites.
+  // On any other page the script is injected by the toolbar button and opens
+  // the panel directly.
+  const supported = window.ITParsers.siteKey(location.hostname) !== 'generic';
+  function syncToPage() {
+    const onJob = window.ITParsers.isJobPage(location);
+    if (supported && onJob && !host.isConnected) document.documentElement.appendChild(host);
+    if (!form.hidden) return; // panel open: leave it alone
+    fab.hidden = !onJob;
+    if (onJob) refreshFab();
+  }
+  if (!supported) fab.hidden = true; else syncToPage();
 
-  // SPA navigation (LinkedIn, Handshake): update button state when the job changes.
-  setInterval(() => { if (location.href !== lastUrl) { lastUrl = location.href; if (form.hidden) refreshFab(); } }, 1000);
+  // In-app navigation (LinkedIn, Handshake, Indeed split views): the page never
+  // reloads, so watch the URL and update the button / open form.
+  let navTimer;
+  function onNavigate() {
+    if (location.href === lastUrl) return;
+    lastUrl = location.href;
+    clearTimeout(navTimer);
+    navTimer = setTimeout(() => {
+      if (!form.hidden && !dirty && window.ITParsers.isJobPage(location)) openPanel(); // refill with the new job
+      else syncToPage();
+    }, 400);
+  }
+  window.addEventListener('popstate', onNavigate);
+  setInterval(onNavigate, 500);
 })();
