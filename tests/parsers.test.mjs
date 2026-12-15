@@ -99,3 +99,28 @@ test('known job boards never take salary from the rest of the page', () => {
   const dom = new JSDOM(html, { url: 'https://www.linkedin.com/jobs/view/5/' });
   assert.equal(parseJob(dom.window.document, new URL('https://www.linkedin.com/jobs/view/5/')).salary, '');
 });
+
+test('Handshake: company as plain text + "At a glance" (pay, place, dates)', () => {
+  const j = load('handshake-glance-a.html', 'https://app.joinhandshake.com/stu/jobs/501');
+  assert.equal(j.title, 'Systems Engineering Intern');
+  assert.equal(j.company, 'Northrop Grumman');
+  assert.equal(j.location, 'Linthicum, MD (Onsite)');
+  assert.equal(j.salary, '$20–25/hr');
+  assert.equal(j.deadline, '2027-02-01');
+  assert.match(j.description, /^At a glance\n\$20–25\/hr\nPaid internship\nOnsite\nLinthicum, MD\nInternship\n.*US citizenship required\n\n.*satellite integration/s);
+});
+
+test('Handshake: company from logo link outside the job pane; "At a glance" as a list', () => {
+  const j = load('handshake-glance-b.html', 'https://app.joinhandshake.com/stu/jobs/502');
+  assert.equal(j.company, 'Spotify');
+  assert.equal(j.location, 'New York, NY (Hybrid)');
+  assert.equal(j.salary, '$30/hr');
+  assert.equal(j.deadline, '2027-01-31');
+});
+
+test('Handshake: company from link label; remote job with monthly pay', () => {
+  const j = load('handshake-glance-c.html', 'https://app.joinhandshake.com/stu/jobs/503');
+  assert.equal(j.company, 'Epic Systems');
+  assert.equal(j.location, 'Remote');
+  assert.equal(j.salary, '$7,000 / month');
+});

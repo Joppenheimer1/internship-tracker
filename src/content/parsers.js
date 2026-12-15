@@ -214,28 +214,41 @@
       test: (h) => /(^|\.)joinhandshake\.com$/.test(h),
       jobLink: /\/(?:jobs|job-search|postings)\/\d+/,
       // Handshake's class names are generated and change often, so this parser
-      // relies on page structure: the job heading, the employer link and short
-      // location-looking lines inside the job detail pane (not the results list).
+      // relies on page structure and visible wording instead: the job heading,
+      // the employer link/logo, and the "At a glance" section.
       parse(doc, loc) {
         const titleEl = mainHeading(doc, this.jobLink);
         const root = detailRoot(doc, titleEl, this.jobLink);
         const title = clean(titleEl && titleEl.textContent);
-        let company = '';
-        for (const a of root.querySelectorAll('a[href*="/e/"], a[href*="/employers/"], a[href*="/emp/"]')) {
-          const t = clean(a.textContent);
-          if (t && t.length < 100 && t !== title) { company = t; break; }
-          const img = a.querySelector('img[alt]');
-          if (img && clean(img.alt)) { company = clean(img.alt).replace(/\s*logo$/i, ''); break; }
+        const glance = sectionLines(root, /^at a glance$/i) || sectionLines(doc, /^at a glance$/i);
+        const glanceText = (glance || []).join('\n');
+        const company = handshakeCompany(doc, root, titleEl, title);
+
+        // Location: prefer a place ("Boston, MA") from At a glance, else the header.
+        let location = '';
+        const lines = glance || [];
+        const place = lines.map(cleanPlace).find((t) => PLACE_RE.test(t) && !/\$/.test(t));
+        const workplace = lines.find((t) => WORKPLACE_RE.test(t) || /\b(remote|hybrid|on-?site)\b/i.test(t) && t.length < 60);
+        if (place) location = place;
+        if (workplace) {
+          const w = (workplace.match(/\b(remote|hybrid|on-?site|in[- ]person)\b/i) || [])[1];
+          if (!location) location = cleanPlace(workplace);
+          else if (w && !new RegExp(w, 'i').test(location)) location += ` (${w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()})`;
         }
+        if (!location) location = findLocation(root, title);
+
+        const desc = sectionText(root, /^(job description|description|about (the|this) (role|job|position|opportunity)|what you'?ll do)$/i) ||
+          descFrom(root, ['[class*="description" i]']) || blockText(root);
+
         return {
           title,
           company,
-          location: findLocation(root, title),
-          salary: findSalary(rootText(root)),
-          deadline: findDeadline(rootText(root)),
-          _description: sectionText(root, /^(job description|description|about (the|this) (role|job|position|opportunity)|what you'?ll do)$/i) ||
-            descFrom(root, ['[class*="description" i]']) || blockText(root),
-          _scoped: true,
+          location,
+          salary: findSalary(glanceText) || findSalary(rootText(root)),
+          deadline: findDeadline(glanceText) || findDeadline(rootText(root)),
+          // Keep "At a glance" at the top of the saved description: it often has
+          // pay, dates and work authorization details that aren't repeated below.
+          _description: glance && !desc.includes(glance[0]) ? `At a glance\n${glance.join('\n')}\n\n${desc}` : desc,
         };
       },
     },
@@ -374,6 +387,77 @@
       const t = blockText(box || root);
       if (t.length > 40) return t;
     }
+    return '';
+  }
+
+
+  // ---------- Handshake helpers ----------
+  /** Lines (leaf text) of the section under a heading whose text matches re. */
+  function sectionLines(root, re) {
+    if (!root) return null;
+    for (const h of root.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"], strong, b, span, div, p')) {
+      if (h.children.length > 1 || !re.test(clean(h.textContent))) continue;
+      const hl = clean(h.textContent).length;
+      let box = h.parentElement;
+      while (box && box.parentElement && clean(box.textContent).length <= hl + 10) box = box.parentElement;
+      if (!box) continue;
+      const lines = blockText(box).split('\n').map((t) => clean(t).replace(/^[•·\-–]\s*/, ''))
+        .filter((t) => t && !re.test(t) && t.length < 160);
+      const out = [];
+      for (const t of lines) if (!out.includes(t)) out.push(t);
+      if (out.length) return out.slice(0, 25);
+    }
+    return null;
+  }
+
+  const cleanPlace = (t) => clean(t)
+    .replace(/^(?:onsite|on-site|in[- ]person|hybrid|remote)\s*[,·•\-–]?\s*(?:based in|in)?\s*/i, '')
+    .replace(/^(?:based in|located in|location:?)\s*/i, '');
+
+  const NOT_COMPANY = /^(handshake|apply|save|share|follow|message|view|see|more|jobs?|home|logo|employer|company|about)$/i;
+  function handshakeCompany(doc, root, titleEl, title) {
+    const okName = (t) => t && t.length > 1 && t.length < 100 && t !== title && !NOT_COMPANY.test(t) &&
+      !/^\d|followers?|employees|posted|apply|\$/i.test(t);
+    const fromLink = (a) => {
+      const t = clean(a.textContent);
+      if (okName(t)) return t;
+      const img = a.querySelector('img[alt]');
+      const alt = img && clean(img.getAttribute('alt')).replace(/\s*(?:logo|profile (?:image|picture)|avatar)$/i, '');
+      if (okName(alt)) return alt;
+      const lab = clean(a.getAttribute('aria-label') || a.getAttribute('title')).replace(/^(?:view|go to)\s+/i, '').replace(/\s*(?:profile|page)$/i, '');
+      return okName(lab) ? lab : '';
+    };
+    const EMP = 'a[href*="/e/"], a[href*="/employers/"], a[href*="/emp/"], a[href*="employer"]';
+    // 1. Employer link in the job pane, then anywhere outside the results list
+    for (const scope of [root, doc]) {
+      for (const a of scope.querySelectorAll(EMP)) {
+        if (scope === doc && a.closest('a[href*="/jobs/"], [role="list"], [role="listitem"]')) continue;
+        const t = fromLink(a);
+        if (t) return t;
+      }
+    }
+    // 2. A logo image near the title
+    for (const img of root.querySelectorAll('img[alt]')) {
+      const alt = clean(img.getAttribute('alt')).replace(/\s*(?:logo|profile (?:image|picture)|avatar)$/i, '');
+      if (okName(alt) && !/^(user|your)\b/i.test(alt)) return alt;
+    }
+    // 3. Short line right before/after the title in its header block
+    if (titleEl) {
+      let box = titleEl.parentElement;
+      for (let i = 0; i < 3 && box && box !== root.parentElement; i++, box = box.parentElement) {
+        const ls = blockText(box).split('\n').map(clean).filter(Boolean);
+        const at = ls.indexOf(title);
+        // Employer name usually sits at the top of the header (above industry/
+        // location lines), so try lines above the title from the top down.
+        for (const t of [...ls.slice(Math.max(0, at - 3), Math.max(0, at)), ls[at + 1]]) {
+          if (okName(t) && !WORKPLACE_RE.test(t) && !PLACE_RE.test(t) && !/ago$|^posted/i.test(t) && t.split(' ').length <= 8) return t;
+        }
+      }
+    }
+    // 4. Browser tab title: "Role at Company | Handshake" / "Company - Role"
+    const dt = clean(doc.title).replace(/\s*[|\-–—]\s*Handshake\s*$/i, '');
+    const m = dt.match(/^(.+?)\s+at\s+(.+)$/i);
+    if (m && sameJob(m[1], title)) return m[2];
     return '';
   }
 

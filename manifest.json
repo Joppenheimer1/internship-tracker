@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Internship Tracker",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Save internship and job postings in one click, track application status, and get deadline reminders.",
   "icons": {
     "16": "icons/icon16.png",
