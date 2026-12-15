@@ -57,6 +57,8 @@
     details.desc .dlen { font-weight: 400; color: #059669; }
     details.desc small { color: #6b7280; font-size: 11px; }
     details.desc textarea { font-size: 12px; line-height: 1.4; }
+    .report { display: block; margin: 10px auto 0; border: 0; background: none; color: #6b7280; font-size: 11px; text-decoration: underline; cursor: pointer; }
+    .report:hover { color: #4f46e5; }
     [hidden] { display: none !important; }
   </style>
   <button class="fab" part="fab"><span class="lbl">＋ Save job</span><span class="x" title="Hide on this page">✕</span></button>
@@ -71,6 +73,7 @@
       <small>Saved with the job so you still have it if the posting is taken down.</small></details>
     <div class="actions"><button type="button" class="btn dash">Dashboard</button><button class="btn primary" type="submit">Save</button></div>
     <div class="msg"></div>
+    <button type="button" class="report">Fields wrong? Copy page info</button>
   </form>`;
 
   const $ = (s) => shadow.querySelector(s);
@@ -132,6 +135,21 @@
   });
   $('.close').addEventListener('click', closePanel);
   $('.dash').addEventListener('click', () => send({ type: 'IT_OPEN_DASHBOARD' }));
+  $('.report').addEventListener('click', async () => {
+    const info = window.ITParsers.debugSnapshot(document, location);
+    let ok = false;
+    try { await navigator.clipboard.writeText(info); ok = true; } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = info; ta.style.cssText = 'position:fixed;opacity:0';
+      shadow.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      ta.remove();
+    }
+    msg.className = ok ? 'msg ok' : 'msg err';
+    msg.textContent = ok
+      ? `Copied page info (${Math.round(info.length / 1000)} KB). Paste it into your bug report or chat.`
+      : 'Could not copy automatically. Please allow clipboard access and try again.';
+  });
   form.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); e.stopPropagation(); });
   form.addEventListener('input', () => { dirty = true; });
   form.addEventListener('submit', async (e) => {

@@ -36,7 +36,7 @@ tests/fixtures/            sample job pages
 2. **JSON-LD `JobPosting` data**, which many applicant tracking systems embed (title, company, location, `baseSalary`, `validThrough` → deadline).
 3. **A generic fallback**: `<h1>`, `og:title` ("Role at Company"), `og:site_name`, plus text patterns for pay (`$25/hr`, `$80,000 - $95,000 per year`) and deadlines ("Apply by Jan 20, 2027", "Deadline: 04/01/2027").
 
-Job sites change their HTML often. If a field stops filling in, update the selector lists in `sites.<name>.parse` and add a fixture plus a test case.
+Job sites change their HTML often. If a field stops filling in, click **Fields wrong? Copy page info** at the bottom of the save form: it copies an outline of the job area of the page (no navigation, messages or form fields) plus what was detected, which is everything needed to fix the parser. Then update the selector lists in `sites.<name>.parse` and add a fixture plus a test case.
 
 To add a new site: add an entry to `sites` in `parsers.js`, and add its URL pattern to `content_scripts.matches` in `manifest.json` if you want the floating button to appear there automatically.
 
@@ -67,7 +67,7 @@ npm test
 npm run test:e2e
 ```
 
-- `npm test` runs the parser unit tests against the fixture pages (21 tests).
+- `npm test` runs the parser unit tests against the fixture pages (23 tests).
 - `npm run test:e2e` starts headless Chromium with the extension loaded and walks through the full flow: LinkedIn save and edit, duplicate handling, Handshake autofill and switching jobs without a reload, Greenhouse JSON-LD, the toolbar button on an unlisted site, then the dashboard (sorting, status changes, notes, search, filter, add, delete), CSV export, alarm scheduling, notifications, and the reminders on/off toggle (23 steps). It needs Playwright (`npm i -D playwright && npx playwright install chromium`). Job sites are served from `tests/fixtures`, so no network access is needed. Set `SHOTS_DIR=/some/dir` to save screenshots.
 
 Note: Chrome 137+ ignores the `--load-extension` flag, so the e2e script loads the extension through the DevTools protocol (`Extensions.loadUnpacked`). It also gives its temporary copy of the extension `<all_urls>` access, because a headless browser can't click the toolbar to grant `activeTab`. The shipped manifest does **not** ask for that access.

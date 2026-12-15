@@ -17,17 +17,20 @@
   }
 
   // Multi-line text that keeps paragraph / bullet structure.
-  const BLOCKS = 'p,div,li,br,h1,h2,h3,h4,h5,h6,tr,section,ul,ol';
+  const BLOCKS = 'p,div,li,br,h1,h2,h3,h4,h5,h6,tr,section,ul,ol,button,dt,dd';
   function blockText(el) {
     if (!el) return '';
     // Same walk in every environment so bullets and paragraphs are kept consistently.
     const c = el.cloneNode(true);
-    c.querySelectorAll('script,style,noscript,button,svg').forEach((n) => n.remove());
+    c.querySelectorAll('script,style,noscript,svg,template').forEach((n) => n.remove());
     c.querySelectorAll('li').forEach((n) => n.insertBefore(c.ownerDocument.createTextNode('• '), n.firstChild));
-    c.querySelectorAll(BLOCKS).forEach((n) => n.appendChild(c.ownerDocument.createTextNode('\n')));
+    c.querySelectorAll(BLOCKS).forEach((n) => {
+      n.appendChild(c.ownerDocument.createTextNode('\n'));
+      if (n.parentNode) n.parentNode.insertBefore(c.ownerDocument.createTextNode('\n'), n);
+    });
     const t = c.textContent;
     return t.split('\n').map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n')
-      .replace(/\n{3,}/g, '\n\n').trim();
+      .replace(/\n{2,}/g, '\n').trim();
   }
   function descFrom(doc, selectors) {
     for (const sel of selectors) {
@@ -170,43 +173,70 @@
   const sites = {
     linkedin: {
       test: (h) => /(^|\.)linkedin\.com$/.test(h),
-      parse(doc) {
-        const title = text(doc, [
+      jobLink: /\/jobs\/view\/\d+/,
+      // LinkedIn redesigns often and is moving to generated class names, so the
+      // known classes are tried first and stable anchors back them up: the
+      // title's first line, links to /company/ pages, the "·"-separated details
+      // line under the title, and the "About the job" heading.
+      parse(doc, loc) {
+        const titleEl = doc.querySelector([
           '.job-details-jobs-unified-top-card__job-title h1',
-          '.job-details-jobs-unified-top-card__job-title',
           '.jobs-unified-top-card__job-title',
           '.top-card-layout__title',
           'h1.t-24',
-          'h1',
-        ]);
-        const company = text(doc, [
+        ].join(',')) ||
+          [...doc.querySelectorAll('h1')].find((h) => !h.closest('nav, header[role="banner"]') && clean(h.textContent).length > 2) ||
+          [...doc.querySelectorAll('a[href*="/jobs/view/"]')].find((a) => !a.closest('li, [role="list"], nav') && clean(a.textContent).length > 3) ||
+          mainHeading(doc, this.jobLink);
+        const title = firstLine(titleEl);
+        const card = topCard(titleEl);
+        const cardLines = card ? blockText(card).split('\n').flatMap((l) => l.split(/\s*·\s*/)).map(clean).filter(Boolean) : [];
+
+        let company = text(doc, [
           '.job-details-jobs-unified-top-card__company-name a',
           '.job-details-jobs-unified-top-card__company-name',
           '.jobs-unified-top-card__company-name a',
           '.topcard__org-name-link',
-          '.top-card-layout__second-subline a',
         ]);
+        if (!company && card) {
+          for (const a of card.querySelectorAll('a[href*="/company/"]')) {
+            const t = firstLine(a) || clean(a.querySelector('img[alt]')?.getAttribute('alt')).replace(/\s*logo$/i, '');
+            if (t && t !== title && !/^\d|followers/i.test(t)) { company = t; break; }
+          }
+        }
+        if (!company) {
+          // Tab title: "Role | Company | LinkedIn"
+          const parts = clean(doc.title).replace(/^\(\d+\)\s*/, '').split(/\s+\|\s+/);
+          if (parts.length >= 3 && /linkedin/i.test(parts[parts.length - 1]) && sameJob(parts[0], title)) company = parts[1];
+        }
+
         let location = text(doc, [
           '.job-details-jobs-unified-top-card__tertiary-description-container .tvm__text',
           '.job-details-jobs-unified-top-card__primary-description-container .tvm__text',
           '.jobs-unified-top-card__bullet',
           '.topcard__flavor--bullet',
-        ]);
-        location = location.replace(/^·\s*/, '');
-        const salary = findSalary(text(doc, [
-          '.job-details-preferences-and-skills',
-          '.job-details-jobs-unified-top-card__job-insight',
-          '.compensation__salary',
-          '.salary',
-        ]));
-        // Collection pages (/jobs/collections/?currentJobId=123) → canonical view URL
+        ]).replace(/^·\s*/, '');
+        if (!PLACE_RE.test(location) && !WORKPLACE_RE.test(location)) {
+          location = cardLines.find((t) => t !== title && t !== company && t.length < 80 && !/\$/.test(t) &&
+            (PLACE_RE.test(t) || /^(?:United States|Remote)\b/i.test(t) || /\b(?:Area|Metropolitan|Metro)\b/.test(t))) || location;
+        }
+        const work = cardLines.find((t) => /^(?:remote|hybrid|on-?site)$/i.test(t));
+        if (work && location && !new RegExp(work, 'i').test(location)) location += ` (${work})`;
+        else if (work && !location) location = work;
+
+        // Collection/search pages (?currentJobId=123) → canonical view URL
         let url;
         try {
-          const u = new URL(doc.location ? doc.location.href : '');
+          const u = new URL(loc.href);
           const id = u.searchParams.get('currentJobId');
           if (id) url = `https://www.linkedin.com/jobs/view/${id}/`;
         } catch (_) { /* ignore */ }
-        const desc = descFrom(doc, ['#job-details', '.jobs-description__content', '.jobs-box__html-content', '.show-more-less-html__markup', '.description__text']);
+
+        const desc = descFrom(doc, ['#job-details', '.jobs-description__content', '.jobs-box__html-content',
+          '.show-more-less-html__markup', '.description__text']) || sectionText(doc, /^about the job$/i);
+        const salary = findSalary(text(doc, ['.job-details-fit-level-preferences', '.job-details-preferences-and-skills',
+          '.job-details-jobs-unified-top-card__job-insight', '.compensation__salary', '.salary'])) ||
+          findSalary(cardLines.join('\n')) || findSalary(desc);
         return { title, company, location, salary, url, _description: desc };
       },
     },
@@ -219,7 +249,7 @@
       parse(doc, loc) {
         const titleEl = mainHeading(doc, this.jobLink);
         const root = detailRoot(doc, titleEl, this.jobLink);
-        const title = clean(titleEl && titleEl.textContent);
+        const title = firstLine(titleEl);
         const glance = sectionLines(root, /^at a glance$/i) || sectionLines(doc, /^at a glance$/i);
         const glanceText = (glance || []).join('\n');
         const company = handshakeCompany(doc, root, titleEl, title);
@@ -339,12 +369,15 @@
     return n;
   };
 
+  const SECTION_HEADING = /^(about the (job|role|company|team)|job description|description|at a glance|what you'?ll do|qualifications|requirements|responsibilities|benefits|similar jobs|people also viewed|meet the (hiring )?team)\b/i;
+
   /** The job's own heading: an h1 (or level-1/2 heading) that isn't a link in a results list. */
   function mainHeading(doc, jobLinkRe) {
     const cands = [...doc.querySelectorAll('h1, [role="heading"][aria-level="1"], h2, [role="heading"][aria-level="2"]')];
     const ok = (h) => {
       const t = clean(h.textContent);
       if (t.length < 3 || t.length > 200 || /^handshake$/i.test(t)) return false;
+      if (SECTION_HEADING.test(t)) return false;
       if (h.closest('a, nav, header[role="banner"], [role="navigation"]')) return false;
       return true;
     };
@@ -390,6 +423,25 @@
     return '';
   }
 
+
+
+  /** First visible line of an element: a heading's own text without the
+   *  company/location/badges some sites nest inside it. */
+  function firstLine(el) {
+    if (!el) return '';
+    return (blockText(el).split('\n').map(clean).find(Boolean) || '').split(/\s+·\s+/)[0];
+  }
+
+  /** The small header block around the title (title, company, location, pills). */
+  function topCard(titleEl) {
+    if (!titleEl) return null;
+    let el = titleEl;
+    const stop = (p) => p.tagName === 'BODY' || clean(p.textContent).length >= 700 ||
+      p.querySelectorAll('a[href*="/jobs/view/"], a[href*="/jobs/"]').length >= 3 ||
+      [...p.querySelectorAll('h1,h2,h3,h4,[role="heading"]')].some((h) => SECTION_HEADING.test(clean(h.textContent)));
+    while (el.parentElement && !stop(el.parentElement)) el = el.parentElement;
+    return el;
+  }
 
   // ---------- Handshake helpers ----------
   /** Lines (leaf text) of the section under a heading whose text matches re. */
@@ -516,5 +568,50 @@
     return key !== 'generic';
   }
 
-  root.ITParsers = { parseJob, isJobPage, parseDate, findDeadline, findSalary, siteKey };
+  /** Compact outline of the job area of the page, for bug reports: element
+   *  names, layout attributes and visible text. Skips navigation, messaging and
+   *  form fields so nothing about the user's account is included. */
+  function debugSnapshot(doc, loc) {
+    const key = siteKey(loc.hostname);
+    const jl = (sites[key] && sites[key].jobLink) || /\/jobs?\/(?:view\/)?\d+/;
+    const h = doc.querySelector('h1') || mainHeading(doc, jl);
+    let root = h ? detailRoot(doc, h, jl) : (doc.querySelector('main') || doc.body);
+    if (root.parentElement && root.parentElement !== doc.body && root.parentElement !== doc.documentElement) root = root.parentElement;
+    const SKIP = 'script,style,noscript,svg,template,iframe,nav,header[role="banner"],[role="navigation"],input,textarea,select,[class*="msg-overlay" i],[class*="messag" i],[aria-label*="messag" i],#internship-tracker-root';
+    const ATTRS = /^(id|role|aria-label|aria-level|alt|data-[\w-]+|class|href)$/;
+    const out = [];
+    const walk = (el, depth) => {
+      if (out.length > 1500 || depth > 40 || el.matches(SKIP)) return;
+      const attrs = [];
+      for (const a of el.attributes) {
+        if (!ATTRS.test(a.name)) continue;
+        let v = a.value;
+        if (a.name === 'href') { try { const u = new URL(v, loc.href); v = u.pathname; } catch (_) { continue; } }
+        if (a.name === 'class') v = v.split(/\s+/).slice(0, 4).join(' ');
+        if (v.length > 60) v = v.slice(0, 60) + '…';
+        attrs.push(`${a.name}="${v}"`);
+      }
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => clean(n.textContent)).join(' ').trim();
+      out.push(`${'  '.repeat(depth)}<${el.tagName.toLowerCase()}${attrs.length ? ' ' + attrs.join(' ') : ''}>${own ? ' ' + JSON.stringify(own.slice(0, 120)) : ''}`);
+      for (const c of el.children) walk(c, depth + 1);
+    };
+    walk(root, 0);
+    const parsed = parseJob(doc, loc);
+    parsed.description = parsed.description ? parsed.description.slice(0, 300) + (parsed.description.length > 300 ? '…' : '') : '';
+    let url = loc.origin + loc.pathname;
+    const id = new URLSearchParams(loc.search).get('currentJobId');
+    if (id) url += '?currentJobId=' + id;
+    return [
+      'Internship Tracker page info',
+      'Page: ' + url,
+      'Tab title: ' + clean(doc.title),
+      'What the extension found:',
+      JSON.stringify(parsed, null, 2),
+      '',
+      'Job area outline:',
+      out.join('\n'),
+    ].join('\n').slice(0, 80000);
+  }
+
+  root.ITParsers = { parseJob, isJobPage, debugSnapshot, parseDate, findDeadline, findSalary, siteKey };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

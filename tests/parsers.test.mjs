@@ -124,3 +124,22 @@ test('Handshake: company from link label; remote job with monthly pay', () => {
   assert.equal(j.location, 'Remote');
   assert.equal(j.salary, '$7,000 / month');
 });
+
+test('LinkedIn new layout (generated classes): each field separate, pay + description', () => {
+  const j = load('linkedin-new.html', 'https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=intern');
+  assert.equal(j.title, 'Software Engineer Intern');
+  assert.equal(j.company, 'Acme Robotics');
+  assert.equal(j.location, 'Boston, MA (On-site)');
+  assert.equal(j.salary, '$40/hr - $50/hr');
+  assert.equal(j.url, 'https://www.linkedin.com/jobs/view/4012345678/');
+  assert.equal(j.description, 'About the job\nBuild motion planning software.\n• C++ and Python');
+});
+
+test('LinkedIn: title box that also holds company/location does not merge into Role', () => {
+  const j = load('linkedin-merged.html', 'https://www.linkedin.com/jobs/view/77/');
+  assert.equal(j.title, 'Product Design Intern');
+  assert.equal(j.company, 'Figma');
+  assert.equal(j.location, 'San Francisco, CA (Hybrid)');
+  assert.equal(j.salary, '$45/hr');
+  assert.match(j.description, /Design collaborative tools/);
+});
