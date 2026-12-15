@@ -107,8 +107,27 @@
     return parsed;
   }
 
+  // Sites like Handshake only put the rest of a long description on the page
+  // after "More" is clicked. Expand those toggles before reading the job.
+  // Only exact "More"/"Show more"/... labels, never menus like "More options".
+  const MORE_RE = /^(?:…|\.\.\.)?\s*(?:more|show more|see more|read more|view more|show full description|expand)$/i;
+  async function expandCollapsed() {
+    let clicked = 0;
+    for (const b of document.querySelectorAll('button, [role="button"], a[href="#"], a:not([href])')) {
+      if (clicked >= 5 || host.contains(b)) break;
+      const label = (b.textContent || '').replace(/\s+/g, ' ').trim() || (b.getAttribute('aria-label') || '').trim();
+      if (!MORE_RE.test(label) || b.getAttribute('aria-expanded') === 'true') continue;
+      if (b.closest('nav, header[role="banner"], [role="navigation"], [role="dialog"], [role="menu"], li, [role="listitem"]')) continue;
+      if (!b.getClientRects().length) continue;
+      try { b.click(); clicked++; } catch (_) { /* ignore */ }
+    }
+    if (clicked) await new Promise((r) => setTimeout(r, 700));
+    return clicked;
+  }
+
   let dirty = false;
   async function openPanel() {
+    await expandCollapsed();
     const parsed = await freshParse();
     dirty = false;
     const existing = (await send({ type: 'IT_FIND_BY_URL', url: parsed.url }))?.app;

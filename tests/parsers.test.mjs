@@ -166,3 +166,13 @@ test('Handshake: description skips share button row and hidden share popover', (
   assert.match(j.description, /How to Apply\nTo apply, please email your resume.*\n• Maintain research tools/s);
   assert.doesNotMatch(j.description, /Share this job|Copy the link|\$90/);
 });
+
+test('Handshake: title is the biggest text (not "Alumni in similar roles"); split location', () => {
+  const j = load('handshake-real3.html', 'https://columbiaengineering.joinhandshake.com/job-search/222');
+  assert.equal(j.title, 'AI Investment Start Up');
+  assert.equal(j.company, 'Conviction');
+  assert.equal(j.location, 'New York, NY (Remote or hybrid)');
+  assert.equal(j.salary, '$30–60/hr');
+  assert.equal(j.deadline, '2026-12-18');
+  assert.match(j.description, /Job description\nAbout Conviction\nConviction\.live is an early-stage/);
+});

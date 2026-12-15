@@ -269,7 +269,7 @@
       // relies on page structure and visible wording instead: the job heading,
       // the employer link/logo, and the "At a glance" section.
       parse(doc, loc) {
-        const titleEl = mainHeading(doc, this.jobLink);
+        const titleEl = largestText(doc) || mainHeading(doc, this.jobLink);
         // The job pane is the smallest block holding the title and its "At a
         // glance" / "Job description" sections. That excludes the results list,
         // whose cards on Handshake aren't links (so link counting can't find it).
@@ -286,17 +286,14 @@
         const glanceText = (glance || []).join('\n');
         const company = handshakeCompany(doc, root, titleEl, title);
 
-        // Location: prefer a place ("Boston, MA") from At a glance, else the header.
+        // Location from "At a glance": a place ("New York, NY") plus the work
+        // style phrase ("Remote or hybrid", "Onsite"), e.g. "New York, NY (Remote or hybrid)".
         let location = '';
         const lines = glance || [];
-        const place = lines.map(cleanPlace).find((t) => PLACE_RE.test(t) && !/\$/.test(t));
-        const workplace = lines.find((t) => WORKPLACE_RE.test(t) || /\b(remote|hybrid|on-?site)\b/i.test(t) && t.length < 60);
+        const place = lines.map(cleanPlace).find((t) => PLACE_RE.test(t) && !/\$/.test(t) && t.length < 60);
+        const workplace = lines.find((t) => /^(?:remote|hybrid|on-?site|in[- ]person)\b/i.test(t) && t.length < 40 && !PLACE_RE.test(t));
         if (place) location = place;
-        if (workplace) {
-          const w = (workplace.match(/\b(remote|hybrid|on-?site|in[- ]person)\b/i) || [])[1];
-          if (!location) location = cleanPlace(workplace);
-          else if (w && !new RegExp(w, 'i').test(location)) location += ` (${w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()})`;
-        }
+        if (workplace) location = location ? `${location} (${workplace.charAt(0).toUpperCase() + workplace.slice(1)})` : workplace;
         if (!location) location = findLocation(root, title);
 
         const desc = sectionText(root, /^(job description|description|about (the|this) (role|job|position|opportunity)|what you'?ll do)$/i) ||
@@ -446,7 +443,7 @@
     return null;
   }
 
-  const SECTION_HEADING = /^(about the (job|role|company|team)|job description|description|at a glance|what you'?ll do|qualifications|requirements|responsibilities|benefits|similar jobs|people also viewed|meet the (hiring )?team)\b/i;
+  const SECTION_HEADING = /^(about the (job|role|company|team)|job description|description|at a glance|what you'?ll do|qualifications|requirements|responsibilities|benefits|similar jobs|people also viewed|meet the (hiring )?team|alumni|similar|recommended|more jobs|related|jobs you|people you|your (career|network|connections)|events|employer reviews|reviews|students|career center|what students)\b/i;
 
   /** The job's own heading: an h1 (or level-1/2 heading) that isn't a link in a results list. */
   function mainHeading(doc, jobLinkRe) {
@@ -529,6 +526,48 @@
   }
 
   // ---------- Handshake helpers ----------
+  const fontPx = (win, el) => { try { return parseFloat(win.getComputedStyle(el).fontSize) || 0; } catch (_) { return 0; } };
+
+  /** The job title is the biggest text on the page, whatever tag it uses.
+   *  Returns null when font sizes aren't available (e.g. in tests without CSS). */
+  function largestText(doc) {
+    const win = doc.defaultView;
+    if (!win || !win.getComputedStyle || !doc.body) return null;
+    let best = null, bestPx = 0;
+    const els = doc.body.querySelectorAll('h1, h2, h3, h4, [role="heading"], div, span, p, a, strong');
+    if (els.length > 8000) return null;
+    for (const el of els) {
+      // only elements with their own text
+      let own = '';
+      for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
+      own = clean(own);
+      if (own.length < 3 || own.length > 200) continue;
+      if (UI_TEXT.test(own) || SECTION_HEADING.test(own) || /^(posted|apply by|\$)/i.test(own)) continue;
+      if (el.closest('nav, header[role="banner"], [role="navigation"], [role="dialog"], [aria-modal="true"], dialog, [role="button"], button, [role="listitem"], li, #internship-tracker-root')) continue;
+      const px = fontPx(win, el);
+      if (px > bestPx + 0.5 && isVisible(el)) { best = el; bestPx = px; }
+    }
+    if (!best || bestPx < 20) return null; // nothing clearly bigger than body text
+    // grow to the whole title block if it is split into several same-size spans
+    while (best.parentElement && best.parentElement !== doc.body && fontPx(win, best.parentElement) === bestPx &&
+      clean(best.parentElement.textContent).length <= 250 && best.parentElement.children.length <= 3) best = best.parentElement;
+    return best;
+  }
+
+  /** Short text pieces (each text node) under an element, so inline pieces like
+   *  "Remote or hybrid" · "New York, NY" stay separate. */
+  function textPieces(el) {
+    const out = [];
+    const walker = el.ownerDocument.createTreeWalker(el, 4 /* SHOW_TEXT */);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const p = n.parentElement;
+      if (p && (p.closest('script,style,noscript,svg,[aria-hidden="true"],[role="dialog"]') || !isVisible(p))) continue;
+      const t = clean(n.textContent).replace(/^[•·|\-–]\s*/, '').replace(/\s*[•·|]$/, '');
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
   /** Lines (leaf text) of the section under a heading whose text matches re. */
   function sectionLines(root, re) {
     if (!root) return null;
@@ -538,7 +577,7 @@
       let box = h.parentElement;
       while (box && box.parentElement && clean(box.textContent).length <= hl + 10) box = box.parentElement;
       if (!box) continue;
-      const lines = blockText(box).split('\n').map((t) => clean(t).replace(/^[•·\-–]\s*/, ''))
+      const lines = textPieces(box).flatMap((t) => t.split(/\s+[·•|]\s+/)).map(clean)
         .filter((t) => t && !re.test(t) && t.length < 160);
       const out = [];
       for (const t of lines) if (!out.includes(t)) out.push(t);
@@ -547,7 +586,7 @@
     return null;
   }
 
-  const cleanPlace = (t) => clean(t)
+  const cleanPlace = (t) => clean(t).replace(/^[^A-Za-z0-9]+/, '')
     .replace(/^(?:onsite|on-site|in[- ]person|hybrid|remote)\s*[,·•\-–]?\s*(?:based in|in)?\s*/i, '')
     .replace(/^(?:based in|located in|location:?)\s*/i, '');
 

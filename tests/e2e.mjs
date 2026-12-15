@@ -36,11 +36,11 @@ for (let i = 0; i < 50 && !browser; i++) {
 const bs = await browser.newBrowserCDPSession();
 const { id: extId } = await bs.send('Extensions.loadUnpacked', { path: EXT });
 const ctx = browser.contexts()[0];
-const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html', 'columbiaengineering.joinhandshake.com': 'handshake-real.html', 'school.joinhandshake.com': 'handshake-real2.html' };
+const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html', 'columbiaengineering.joinhandshake.com': 'handshake-real.html', 'school.joinhandshake.com': 'handshake-real2.html', 'nyu.joinhandshake.com': 'handshake-real3.html' };
 await ctx.route(/^https:\/\//, (route) => {
   const u = new URL(route.request().url());
   const f = routes[u.hostname] || process.env['FX_' + u.hostname];
-  return f ? route.fulfill({ contentType: 'text/html', body: fx(f) }) : route.abort();
+  return f ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: fx(f) }) : route.abort();
 });
 let sw;
 for (let i = 0; i < 50 && !sw; i++) { sw = ctx.serviceWorkers().find((w) => w.url().includes(extId)); if (!sw) await new Promise((r) => setTimeout(r, 200)); }
@@ -207,11 +207,29 @@ await step('Handshake description: no share button or hidden share popover text'
   await page.goto('https://school.joinhandshake.com/job-search/111');
   await page.waitForTimeout(700);
   await page.mouse.click(fabBox.x, fabBox.y);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1400);
   const d = await field('description');
   assert.match(d, /How to Apply\nTo apply, please email your resume/);
   assert.doesNotMatch(d, /Share this job|Copy the link|\$90/);
   assert.equal(await field('salary'), '$25/hr');
+  await panel.locator('.close').click();
+});
+await step('Handshake: biggest-text title, split location, "More" expanded for full description', async () => {
+  await page.goto('https://nyu.joinhandshake.com/job-search/222');
+  await page.waitForTimeout(700);
+  await page.mouse.click(fabBox.x, fabBox.y);
+  await page.waitForTimeout(1400);
+  assert.equal(await field('title'), 'AI Investment Start Up');
+  assert.equal(await field('company'), 'Conviction');
+  assert.equal(await field('location'), 'New York, NY (Remote or hybrid)');
+  assert.equal(await field('salary'), '$30–60/hr');
+  assert.equal(await field('deadline'), '2026-12-18');
+  const d = await field('description');
+  assert.match(d, /The Opportunity\nWe are looking for analysts to build research tools\.\n• Python\n• Financial modeling/);
+  assert.doesNotMatch(d, /^More$/m);
+  // "More options" (…) menu was not clicked
+  assert.equal(await page.locator('button[aria-label="More options"]').count(), 1);
+  if (shots) await page.screenshot({ path: `${shots}/11-handshake-more.png` });
   await panel.locator('.close').click();
 });
 await step('LinkedIn: going from the feed to a job without a reload shows the button', async () => {
