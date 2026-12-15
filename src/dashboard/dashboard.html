@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Internship Tracker</title>
+  <link rel="icon" href="../../icons/icon32.png">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="../../icons/icon48.png" alt=""><div><h1>Internship Tracker</h1><p>Every application, one place.</p></div></div>
+    <div class="top-actions">
+      <button id="add" class="btn primary">＋ Add manually</button>
+      <button id="export" class="btn">Export CSV</button>
+      <label class="toggle" title="Get notified 3 days and 1 day before a deadline (for applications not yet submitted)">
+        <input type="checkbox" id="reminders"> <span>Deadline reminders</span>
+      </label>
+      <button id="testNotif" class="btn ghost" title="Send a test notification">Test notification</button>
+    </div>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="toolbar">
+    <input id="search" type="search" placeholder="Search company, role, location, notes…" aria-label="Search">
+    <div class="chips" id="chips"></div>
+    <label class="toggle small"><input type="checkbox" id="hideExpired"> <span>Hide expired</span></label>
+    <div class="legend" title="Only applications still marked Saved are colored. Once you apply, the row goes back to normal.">
+      <span><i class="sw u3"></i>3 days</span><span><i class="sw u2"></i>2 days</span><span><i class="sw u1"></i>≤ 1 day</span><span><i class="sw expired"></i>expired</span>
+    </div>
+  </section>
+
+  <main>
+    <table id="table">
+      <thead>
+        <tr>
+          <th data-sort="company">Company</th>
+          <th data-sort="title">Role</th>
+          <th data-sort="location">Location</th>
+          <th data-sort="salary">Pay</th>
+          <th data-sort="deadline">Deadline</th>
+          <th data-sort="dateSaved">Saved</th>
+          <th data-sort="status">Status</th>
+          <th>Notes</th>
+          <th class="actions-col"><span class="sr">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>
+      <h2>No applications yet</h2>
+      <p>Open a job posting on LinkedIn, Handshake, Indeed, Workday, Greenhouse or Lever and click <b>＋ Save job</b>,
+        or click the Internship Tracker toolbar icon on any job page.</p>
+    </div>
+  </main>
+
+  <dialog id="editor">
+    <form method="dialog" id="editForm">
+      <h2 id="editTitle">Edit application</h2>
+      <div class="grid">
+        <label>Role title<input name="title" required></label>
+        <label>Company<input name="company"></label>
+        <label>Location<input name="location"></label>
+        <label>Pay<input name="salary"></label>
+        <label>Deadline<input name="deadline" type="date"></label>
+        <label>Status<select name="status"></select></label>
+        <label class="full">Posting URL<input name="url" type="url" placeholder="https://"></label>
+        <label class="full">Notes<textarea name="notes" rows="4" placeholder="Referral, recruiter, interview dates, questions asked…"></textarea></label>
+        <label class="full">Job description <span id="descCount" class="hint"></span>
+          <textarea name="description" rows="10" placeholder="Saved automatically from the posting. Paste it here if it wasn't captured."></textarea></label>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" id="del" class="btn danger">Delete</button>
+        <span class="spacer"></span>
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="save" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
