@@ -36,7 +36,7 @@ for (let i = 0; i < 50 && !browser; i++) {
 const bs = await browser.newBrowserCDPSession();
 const { id: extId } = await bs.send('Extensions.loadUnpacked', { path: EXT });
 const ctx = browser.contexts()[0];
-const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html', 'columbiaengineering.joinhandshake.com': 'handshake-real.html' };
+const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html', 'columbiaengineering.joinhandshake.com': 'handshake-real.html', 'school.joinhandshake.com': 'handshake-real2.html' };
 await ctx.route(/^https:\/\//, (route) => {
   const u = new URL(route.request().url());
   const f = routes[u.hostname] || process.env['FX_' + u.hostname];
@@ -201,6 +201,17 @@ await step('Handshake career-center page (from bug screenshot) fills every field
   assert.equal(await field('deadline'), '2027-01-08');
   assert.match(await field('description'), /^At a glance\n\$25\/hr/);
   if (shots) await page.screenshot({ path: `${shots}/10-handshake-real.png` });
+  await panel.locator('.close').click();
+});
+await step('Handshake description: no share button or hidden share popover text', async () => {
+  await page.goto('https://school.joinhandshake.com/job-search/111');
+  await page.waitForTimeout(700);
+  await page.mouse.click(fabBox.x, fabBox.y);
+  await page.waitForTimeout(400);
+  const d = await field('description');
+  assert.match(d, /How to Apply\nTo apply, please email your resume/);
+  assert.doesNotMatch(d, /Share this job|Copy the link|\$90/);
+  assert.equal(await field('salary'), '$25/hr');
   await panel.locator('.close').click();
 });
 await step('LinkedIn: going from the feed to a job without a reload shows the button', async () => {

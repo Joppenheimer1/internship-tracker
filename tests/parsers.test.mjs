@@ -155,3 +155,14 @@ test('Handshake (real layout from screenshot): hidden share dialog, unlinked lis
   assert.match(j.description, /Job description\n📩 How to Apply\nTo apply, please email/);
   assert.doesNotMatch(j.description, /Share this job|Curious Cardinals/);
 });
+
+test('Handshake: description skips share button row and hidden share popover', () => {
+  const j = load('handshake-real2.html', 'https://columbiaengineering.joinhandshake.com/job-search/111');
+  assert.equal(j.title, 'Technical Support Associate');
+  assert.equal(j.company, 'Columbia Engineering Employer Network');
+  assert.equal(j.salary, '$25/hr');
+  assert.equal(j.location, 'Remote');
+  assert.equal(j.deadline, '2027-01-08');
+  assert.match(j.description, /How to Apply\nTo apply, please email your resume.*\n• Maintain research tools/s);
+  assert.doesNotMatch(j.description, /Share this job|Copy the link|\$90/);
+});

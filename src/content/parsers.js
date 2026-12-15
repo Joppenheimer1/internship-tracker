@@ -18,11 +18,30 @@
 
   // Multi-line text that keeps paragraph / bullet structure.
   const BLOCKS = 'p,div,li,br,h1,h2,h3,h4,h5,h6,tr,section,ul,ol,button,dt,dd';
-  function blockText(el) {
+  function blockText(el, dropButtons) {
     if (!el) return '';
     // Same walk in every environment so bullets and paragraphs are kept consistently.
     const c = el.cloneNode(true);
+    // Drop parts the user can't see (share/apply pop-ups, menus, aria-hidden).
+    // The clone has no styles, so check each original element and remove its twin.
+    const orig = el.querySelectorAll('*'), twin = c.querySelectorAll('*');
+    if (orig.length === twin.length && orig.length < 6000) {
+      const win = el.ownerDocument && el.ownerDocument.defaultView;
+      const gone = [];
+      for (let i = 0; i < orig.length; i++) {
+        const o = orig[i];
+        let hide = o.hasAttribute('hidden') || o.getAttribute('aria-hidden') === 'true' ||
+          o.getAttribute('role') === 'dialog' || o.getAttribute('aria-modal') === 'true' || (o.tagName === 'DIALOG' && !o.open);
+        if (!hide && win && win.getComputedStyle) {
+          const cs = win.getComputedStyle(o);
+          hide = cs.display === 'none' || cs.visibility === 'hidden';
+        }
+        if (hide) gone.push(twin[i]);
+      }
+      gone.forEach((n) => n.remove());
+    }
     c.querySelectorAll('script,style,noscript,svg,template').forEach((n) => n.remove());
+    if (dropButtons) c.querySelectorAll('button, [role="button"], [role="menu"]').forEach((n) => n.remove());
     c.querySelectorAll('li').forEach((n) => n.insertBefore(c.ownerDocument.createTextNode('• '), n.firstChild));
     c.querySelectorAll(BLOCKS).forEach((n) => {
       n.appendChild(c.ownerDocument.createTextNode('\n'));
@@ -34,8 +53,11 @@
   }
   function descFrom(doc, selectors) {
     for (const sel of selectors) {
-      const t = blockText(doc.querySelector(sel));
-      if (t.length > 40) return t;
+      for (const el of doc.querySelectorAll(sel)) {
+        if (el.closest('[role="dialog"], [aria-modal="true"], dialog, [aria-hidden="true"]')) continue;
+        const t = stripUiLines(blockText(el, true));
+        if (t.length > 40) return t;
+      }
     }
     return '';
   }
@@ -396,6 +418,14 @@
     if (hasLayout && el.getClientRects().length === 0) return false;
     return true;
   }
+  /** Remove leading/trailing toolbar lines ("Share", "Save", "Apply", "More"). */
+  function stripUiLines(t) {
+    const UI_LINE = /^(share( this job)?|save(d)?|apply( now| externally)?|easy apply|more|show more|see more|report( this job)?|copy link|\.\.\.|…)$/i;
+    const lines = t.split('\n');
+    while (lines.length && UI_LINE.test(lines[0].trim())) lines.shift();
+    while (lines.length && UI_LINE.test(lines[lines.length - 1].trim())) lines.pop();
+    return lines.filter((l, i) => !(i > 0 && UI_LINE.test(l.trim()) && /^(job description|description|about)/i.test(lines[i - 1]))).join('\n');
+  }
   const UI_TEXT = /^(share|save|apply|report|sign in|log in|sign up|copy link|follow|message|more options|close)\b/i;
 
   /** Smallest element containing all the given elements. */
@@ -460,12 +490,19 @@
 
   /** Text of the section that follows a heading like "Job description". */
   function sectionText(root, headingRe) {
-    for (const h of root.querySelectorAll('h2, h3, h4, [role="heading"], strong, b')) {
-      if (!headingRe.test(clean(h.textContent))) continue;
-      let box = h.parentElement;
+    const ownText = (n) => {
+      // text without buttons, so a heading row with a "Share" button doesn't count as content
+      const c = n.cloneNode(true);
+      c.querySelectorAll('button, [role="button"], [aria-hidden="true"], [role="dialog"], svg').forEach((x) => x.remove());
+      return clean(c.textContent);
+    };
+    for (const h of root.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"], strong, b, p, span, div')) {
+      if (h.children.length > 1 || !headingRe.test(clean(h.textContent))) continue;
+      if (h.closest('[role="dialog"], [aria-modal="true"], dialog, [aria-hidden="true"]')) continue;
       const hl = clean(h.textContent).length;
-      while (box && box !== root && clean(box.textContent).length <= hl + 20) box = box.parentElement;
-      const t = blockText(box || root);
+      let box = h.parentElement;
+      while (box && box !== root && ownText(box).length < hl + 20) box = box.parentElement;
+      const t = stripUiLines(blockText(box || root, true));
       if (t.length > 40) return t;
     }
     return '';
