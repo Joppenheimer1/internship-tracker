@@ -143,3 +143,15 @@ test('LinkedIn: title box that also holds company/location does not merge into R
   assert.equal(j.salary, '$45/hr');
   assert.match(j.description, /Design collaborative tools/);
 });
+
+test('Handshake (real layout from screenshot): hidden share dialog, unlinked list cards, career-center subdomain', () => {
+  const j = load('handshake-real.html', 'https://columbiaengineering.joinhandshake.com/job-search/9876543?page=1');
+  assert.equal(j.title, 'Technical Support Associate- The Center for Public Research and Leadership (CPRL), Columbia University');
+  assert.equal(j.company, 'Columbia Engineering Employer Network');
+  assert.equal(j.location, 'Remote');
+  assert.equal(j.salary, '$25/hr');
+  assert.equal(j.deadline, '2027-01-08');
+  assert.match(j.description, /^At a glance\n\$25\/hr\nRemote\nInternship\nPart-time\nUS work authorization required\nOpen to candidates with OPT\/CPT\n/);
+  assert.match(j.description, /Job description\n📩 How to Apply\nTo apply, please email/);
+  assert.doesNotMatch(j.description, /Share this job|Curious Cardinals/);
+});

@@ -36,7 +36,7 @@ for (let i = 0; i < 50 && !browser; i++) {
 const bs = await browser.newBrowserCDPSession();
 const { id: extId } = await bs.send('Extensions.loadUnpacked', { path: EXT });
 const ctx = browser.contexts()[0];
-const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html' };
+const routes = { 'www.linkedin.com': 'linkedin.html', 'job-boards.greenhouse.io': 'greenhouse.html', 'tinystartup.example': 'generic.html', 'app.joinhandshake.com': 'handshake-split.html', 'columbiaengineering.joinhandshake.com': 'handshake-real.html' };
 await ctx.route(/^https:\/\//, (route) => {
   const u = new URL(route.request().url());
   const f = routes[u.hostname] || process.env['FX_' + u.hostname];
@@ -188,6 +188,20 @@ await step('Handshake: switching jobs while the form is open refills it', async 
   // clean up so the dashboard steps below start from the same data
   await sw.evaluate(async () => { const r = await chrome.storage.local.get('applications');
     await chrome.storage.local.set({ applications: r.applications.filter((a) => a.source !== 'handshake') }); });
+});
+await step('Handshake career-center page (from bug screenshot) fills every field', async () => {
+  await page.goto('https://columbiaengineering.joinhandshake.com/job-search/9876543?page=1');
+  await page.waitForTimeout(700);
+  await page.mouse.click(fabBox.x, fabBox.y);
+  await page.waitForTimeout(400);
+  assert.equal(await field('title'), 'Technical Support Associate- The Center for Public Research and Leadership (CPRL), Columbia University');
+  assert.equal(await field('company'), 'Columbia Engineering Employer Network');
+  assert.equal(await field('location'), 'Remote');
+  assert.equal(await field('salary'), '$25/hr');
+  assert.equal(await field('deadline'), '2027-01-08');
+  assert.match(await field('description'), /^At a glance\n\$25\/hr/);
+  if (shots) await page.screenshot({ path: `${shots}/10-handshake-real.png` });
+  await panel.locator('.close').click();
 });
 await step('LinkedIn: going from the feed to a job without a reload shows the button', async () => {
   await page.goto('https://www.linkedin.com/feed/');

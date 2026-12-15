@@ -248,7 +248,17 @@
       // the employer link/logo, and the "At a glance" section.
       parse(doc, loc) {
         const titleEl = mainHeading(doc, this.jobLink);
-        const root = detailRoot(doc, titleEl, this.jobLink);
+        // The job pane is the smallest block holding the title and its "At a
+        // glance" / "Job description" sections. That excludes the results list,
+        // whose cards on Handshake aren't links (so link counting can't find it).
+        const anchors = [findHeading(doc, /^at a glance$/i), findHeading(doc, /^(job description|description)$/i)].filter(Boolean);
+        let root = titleEl && anchors.length ? commonAncestor([titleEl, ...anchors]) : null;
+        if (root) {
+          // include the employer header just above the title if it sits one level up
+          const up = root.parentElement;
+          if (up && up !== doc.body && clean(up.textContent).length < clean(root.textContent).length * 1.25) root = up;
+        }
+        root = root || detailRoot(doc, titleEl, this.jobLink);
         const title = firstLine(titleEl);
         const glance = sectionLines(root, /^at a glance$/i) || sectionLines(doc, /^at a glance$/i);
         const glanceText = (glance || []).join('\n');
@@ -369,6 +379,43 @@
     return n;
   };
 
+  /** False for elements the user can't see: hidden pop-ups (share dialogs,
+   *  menus), aria-hidden regions, display:none / visibility:hidden. */
+  function isVisible(el) {
+    const win = el.ownerDocument && el.ownerDocument.defaultView;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hasAttribute('hidden') || n.getAttribute('aria-hidden') === 'true') return false;
+      if (n.tagName === 'DIALOG' && !n.open) return false;
+      if (win && win.getComputedStyle) {
+        const cs = win.getComputedStyle(n);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      }
+    }
+    // Real browsers: also catch zero-size / off-layout elements (jsdom has no layout)
+    const hasLayout = win && !/jsdom/i.test((win.navigator || {}).userAgent || '') && el.getClientRects;
+    if (hasLayout && el.getClientRects().length === 0) return false;
+    return true;
+  }
+  const UI_TEXT = /^(share|save|apply|report|sign in|log in|sign up|copy link|follow|message|more options|close)\b/i;
+
+  /** Smallest element containing all the given elements. */
+  function commonAncestor(els) {
+    els = els.filter(Boolean);
+    if (!els.length) return null;
+    let a = els[0];
+    while (a && !els.every((e) => a.contains(e))) a = a.parentElement;
+    return a;
+  }
+
+  /** Visible heading-like element whose text matches re. */
+  function findHeading(root, re) {
+    for (const h of root.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"], strong, b, p, span, div')) {
+      if (h.children.length > 1 || !re.test(clean(h.textContent)) || !isVisible(h)) continue;
+      return h;
+    }
+    return null;
+  }
+
   const SECTION_HEADING = /^(about the (job|role|company|team)|job description|description|at a glance|what you'?ll do|qualifications|requirements|responsibilities|benefits|similar jobs|people also viewed|meet the (hiring )?team)\b/i;
 
   /** The job's own heading: an h1 (or level-1/2 heading) that isn't a link in a results list. */
@@ -377,7 +424,8 @@
     const ok = (h) => {
       const t = clean(h.textContent);
       if (t.length < 3 || t.length > 200 || /^handshake$/i.test(t)) return false;
-      if (SECTION_HEADING.test(t)) return false;
+      if (SECTION_HEADING.test(t) || UI_TEXT.test(t)) return false;
+      if (h.closest('[role="dialog"], [aria-modal="true"], dialog, [role="menu"], [role="tooltip"]') || !isVisible(h)) return false;
       if (h.closest('a, nav, header[role="banner"], [role="navigation"]')) return false;
       return true;
     };
