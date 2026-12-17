@@ -5,6 +5,12 @@
   if (window.__internshipTrackerLoaded) return;
   window.__internshipTrackerLoaded = true;
 
+  // Sites where the extension only runs when you click its toolbar icon: no
+  // floating button, no watching the page, no automatic "See more" clicks, and
+  // it removes itself when the form is closed.
+  const CLICK_ONLY = new Set(['linkedin']);
+  const clickOnly = CLICK_ONLY.has(window.ITParsers.siteKey(location.hostname));
+
   const STATUSES = ['Saved', 'Applied', 'OA', 'Interview', 'Offer', 'Rejected'];
   const FIELDS = [
     ['title', 'Role title', 'text'],
@@ -127,7 +133,7 @@
 
   let dirty = false;
   async function openPanel() {
-    await expandCollapsed();
+    if (!clickOnly) await expandCollapsed();
     const parsed = await freshParse();
     dirty = false;
     const existing = (await send({ type: 'IT_FIND_BY_URL', url: parsed.url }))?.app;
@@ -146,7 +152,11 @@
     form.elements.title.focus();
   }
 
-  function closePanel() { form.hidden = true; fab.hidden = false; refreshFab(); }
+  function closePanel() {
+    form.hidden = true;
+    if (clickOnly) { host.remove(); return; } // leave nothing behind on click-only sites
+    fab.hidden = false; refreshFab();
+  }
 
   fab.addEventListener('click', (e) => {
     if (e.target.classList.contains('x')) { host.remove(); window.__internshipTrackerLoaded = false; return; }
@@ -197,7 +207,7 @@
   // The floating button shows automatically on job pages of supported sites.
   // On any other page the script is injected by the toolbar button and opens
   // the panel directly.
-  const supported = window.ITParsers.siteKey(location.hostname) !== 'generic';
+  const supported = window.ITParsers.siteKey(location.hostname) !== 'generic' && !clickOnly;
   function syncToPage() {
     const onJob = window.ITParsers.isJobPage(location);
     if (supported && onJob && !host.isConnected) document.documentElement.appendChild(host);
@@ -219,6 +229,8 @@
       else syncToPage();
     }, 400);
   }
-  window.addEventListener('popstate', onNavigate);
-  setInterval(onNavigate, 500);
+  if (supported) { // only watch navigation on sites where the button shows by itself
+    window.addEventListener('popstate', onNavigate);
+    setInterval(onNavigate, 500);
+  }
 })();

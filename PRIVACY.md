@@ -24,8 +24,8 @@ This data never leaves your device. It is not synced to your Google account, and
 
 ## When the extension reads web pages
 
-- On supported job sites (LinkedIn job pages, Handshake, Indeed, Workday, Greenhouse and Lever), the extension shows a small **Save job** button. It reads the page only to fill in the save form, and only when you open that form.
-- On any other site, the extension does nothing until you click its toolbar icon. That click gives it temporary access to that one tab (Chrome's `activeTab` permission) so it can read the job details.
+- On supported job sites (Handshake, Indeed, Workday, Greenhouse and Lever), the extension shows a small **Save job** button. It reads the page only to fill in the save form, and only when you open that form.
+- On LinkedIn and any other site, the extension does nothing until you click its toolbar icon. That click gives it temporary access to that one tab (Chrome's `activeTab` permission) so it can read the job details.
 - The extension does not track your browsing, record pages you visit, or read pages you have not asked it to save from.
 
 ## Permissions and why they're needed
@@ -36,7 +36,7 @@ This data never leaves your device. It is not synced to your Google account, and
 | `alarms` | Schedules deadline reminders. |
 | `notifications` | Shows reminders 3 days and 1 day before a deadline. |
 | `activeTab`, `scripting` | Lets the toolbar button read the job posting in the current tab, only when you click it. |
-| Job site access (LinkedIn, Handshake, Indeed, Workday, Greenhouse, Lever) | Shows the Save button on those job pages. |
+| Job site access (Handshake, Indeed, Workday, Greenhouse, Lever) | Shows the Save button on those job pages. LinkedIn is not included: there the extension runs only when you click its icon. |
 
 ## Exporting and deleting your data
 

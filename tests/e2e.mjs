@@ -48,15 +48,25 @@ const storage = () => sw.evaluate(() => chrome.storage.local.get(null));
 
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1280, height: 800 });
-await step('LinkedIn shows floating Save button', async () => {
+// Same calls chrome.action.onClicked makes (the toolbar can't be clicked headless)
+const toolbar = (urlPattern) => sw.evaluate(async (pat) => {
+  const [tab] = await chrome.tabs.query({ url: pat });
+  try { await chrome.tabs.sendMessage(tab.id, { type: 'IT_OPEN_PANEL' }); }
+  catch (_) {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content/parsers.js', 'src/content/content.js'] });
+    await chrome.tabs.sendMessage(tab.id, { type: 'IT_OPEN_PANEL' });
+  }
+}, urlPattern);
+const injected = () => page.evaluate(() => !!document.getElementById('internship-tracker-root') || !!window.__internshipTrackerLoaded);
+await step('LinkedIn is click-only: nothing runs on the page until the toolbar icon is clicked', async () => {
   await page.goto('https://www.linkedin.com/jobs/view/4012345678/?trk=xyz');
-  await page.locator('#internship-tracker-root').waitFor({ state: 'attached' });
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#internship-tracker-root').count(), 0);
 });
 // closed shadow root → interact via a test hook-free approach: keyboard/mouse on coordinates
 const fabBox = { x: 1280 - 20 - 60, y: 800 - 20 - 18 };
-await step('clicking Save opens a prefilled, editable panel and saves', async () => {
-  await page.mouse.click(fabBox.x, fabBox.y);
+await step('toolbar click opens a prefilled, editable panel and saves', async () => {
+  await toolbar('https://www.linkedin.com/*');
   await page.waitForTimeout(300);
   if (shots) await page.screenshot({ path: `${shots}/1-linkedin-panel.png` });
   // Focus is on the title field; tab through and edit notes
@@ -83,7 +93,7 @@ await step('clicking Save opens a prefilled, editable panel and saves', async ()
 await step('re-saving the same posting updates instead of duplicating', async () => {
   await page.reload();
   await page.waitForTimeout(800);
-  await page.mouse.click(fabBox.x, fabBox.y);
+  await toolbar('https://www.linkedin.com/*');
   await page.waitForTimeout(300);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
@@ -232,15 +242,28 @@ await step('Handshake: biggest-text title, split location, "More" expanded for f
   if (shots) await page.screenshot({ path: `${shots}/11-handshake-more.png` });
   await panel.locator('.close').click();
 });
-await step('LinkedIn: going from the feed to a job without a reload shows the button', async () => {
-  await page.goto('https://www.linkedin.com/feed/');
-  await page.waitForTimeout(700);
-  const fabHidden = () => page.evaluate(() => { const r = document.getElementById('internship-tracker-root'); return !r || r.shadowRoot.querySelector('.fab').hidden; });
-  assert.equal(await fabHidden(), true);
-  await page.evaluate(() => history.pushState({}, '', '/jobs/search/?currentJobId=4012345678'));
+await step('LinkedIn: no "See more" auto-click, form removes itself on close, no page watching', async () => {
+  await page.goto('https://www.linkedin.com/jobs/view/4012345678/');
+  await page.evaluate(() => {
+    const b = document.createElement('button'); b.textContent = 'See more';
+    b.onclick = () => { window.__seeMoreClicked = true; }; document.body.appendChild(b);
+  });
+  assert.equal(await injected(), false);
+  await toolbar('https://www.linkedin.com/*');
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(() => !!window.__seeMoreClicked), false);
+  assert.equal(await page.locator('#internship-tracker-root form').isVisible(), true);
+  await page.locator('#internship-tracker-root .close').click();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#internship-tracker-root').count(), 0); // nothing left on the page
+  await page.evaluate(() => history.pushState({}, '', '/jobs/search/?currentJobId=999'));
   await page.waitForTimeout(1200);
-  assert.equal(await fabHidden(), false);
-  assert.match(await page.evaluate(() => document.getElementById('internship-tracker-root').shadowRoot.querySelector('.lbl').textContent), /Saved/);
+  assert.equal(await page.locator('#internship-tracker-root').count(), 0); // no button appears on navigation
+  // clicking the icon again on the next job works
+  await toolbar('https://www.linkedin.com/*');
+  await page.waitForTimeout(3000); // same heading on screen → waits up to 2.5s for a new job to render
+  assert.equal(await page.locator('#internship-tracker-root [name=url]').inputValue(), 'https://www.linkedin.com/jobs/view/999/');
+  await page.locator('#internship-tracker-root .close').click();
 });
 
 const dash = await ctx.newPage();

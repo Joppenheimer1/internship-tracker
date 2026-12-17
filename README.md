@@ -2,7 +2,8 @@
 
 A free Chrome extension (Manifest V3) that helps college students track internship and job applications.
 
-- **One-click save** from LinkedIn, Handshake, Indeed, Workday, Greenhouse and Lever (a floating **＋ Save job** button), or from **any** job page by clicking the toolbar icon.
+- **One-click save** from Handshake, Indeed, Workday, Greenhouse and Lever (a floating **＋ Save job** button), or from **any** job page by clicking the toolbar icon.
+- **LinkedIn is click-only:** nothing from the extension runs on LinkedIn until you click the toolbar icon on a job page. There's no floating button, no watching the page and no automatic "See more" clicks, and the form removes itself when closed. LinkedIn's User Agreement restricts third-party tools that collect data from its site and it warns accounts it suspects of using them, so this keeps the extension's footprint there to one user-requested read of the job you're viewing.
 - **Autofill:** role title, company, location, pay and deadline are pulled from the page. You can edit every field before saving.
 - **Dashboard:** sortable table, status dropdown (Saved, Applied, OA, Interview, Offer, Rejected), notes, search, status filters and stats.
 - **Saved job description:** the full posting text is stored with each job, so you still have it if the posting is taken down. View it with the 📄 button on the dashboard; it's also searchable and included in the CSV.
@@ -46,7 +47,7 @@ To add a new site: add an entry to `sites` in `parsers.js`, and add its URL patt
 2. Turn on **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select this folder (the one containing `manifest.json`).
 4. Pin the extension: puzzle-piece icon → pin **Internship Tracker**.
-5. Open a LinkedIn job, e.g. `https://www.linkedin.com/jobs/view/<id>/`. A **＋ Save job** button appears at the bottom right.
+5. Open a Handshake, Indeed, Greenhouse, Lever or Workday job: a **＋ Save job** button appears at the bottom right. On LinkedIn (or any other site), click the Internship Tracker toolbar icon instead.
 6. Open the dashboard from the panel's **Dashboard** button, or right-click the toolbar icon → **Options**.
 
 After editing code, click the reload ↻ icon on the extension's card in `chrome://extensions`, then refresh any open job pages.
@@ -68,7 +69,7 @@ npm run test:e2e
 ```
 
 - `npm test` runs the parser unit tests against the fixture pages (26 tests).
-- `npm run test:e2e` starts headless Chromium with the extension loaded and walks through the full flow: LinkedIn save and edit, duplicate handling, Handshake autofill and switching jobs without a reload, Greenhouse JSON-LD, the toolbar button on an unlisted site, then the dashboard (sorting, status changes, notes, search, filter, add, delete), CSV export, alarm scheduling, notifications, and the reminders on/off toggle (26 steps). It needs Playwright (`npm i -D playwright && npx playwright install chromium`). Job sites are served from `tests/fixtures`, so no network access is needed. Set `SHOTS_DIR=/some/dir` to save screenshots.
+- `npm run test:e2e` starts headless Chromium with the extension loaded and walks through the full flow: LinkedIn click-only behavior (nothing injected until the icon is clicked, no auto-clicks, cleanup on close), save and edit, duplicate handling, Handshake autofill and switching jobs without a reload, Greenhouse JSON-LD, the toolbar button on an unlisted site, then the dashboard (sorting, status changes, notes, search, filter, add, delete), CSV export, alarm scheduling, notifications, and the reminders on/off toggle (26 steps). It needs Playwright (`npm i -D playwright && npx playwright install chromium`). Job sites are served from `tests/fixtures`, so no network access is needed. Set `SHOTS_DIR=/some/dir` to save screenshots.
 
 Note: Chrome 137+ ignores the `--load-extension` flag, so the e2e script loads the extension through the DevTools protocol (`Extensions.loadUnpacked`). It also gives its temporary copy of the extension `<all_urls>` access, because a headless browser can't click the toolbar to grant `activeTab`. The shipped manifest does **not** ask for that access.
 
