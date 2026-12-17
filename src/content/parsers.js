@@ -1,4 +1,4 @@
-/* Internship Tracker — job page parsers.
+/* Job Tracker — job page parsers.
  * Each site parser returns a partial job object; the generic parser fills gaps.
  * Exposed as globalThis.ITParsers so it works in content scripts, injected
  * scripts and Node tests (jsdom). */
@@ -543,7 +543,7 @@
       own = clean(own);
       if (own.length < 3 || own.length > 200) continue;
       if (UI_TEXT.test(own) || SECTION_HEADING.test(own) || /^(posted|apply by|\$)/i.test(own)) continue;
-      if (el.closest('nav, header[role="banner"], [role="navigation"], [role="dialog"], [aria-modal="true"], dialog, [role="button"], button, [role="listitem"], li, #internship-tracker-root')) continue;
+      if (el.closest('nav, header[role="banner"], [role="navigation"], [role="dialog"], [aria-modal="true"], dialog, [role="button"], button, [role="listitem"], li, #job-tracker-root')) continue;
       const px = fontPx(win, el);
       if (px > bestPx + 0.5 && isVisible(el)) { best = el; bestPx = px; }
     }
@@ -701,7 +701,7 @@
     const h = doc.querySelector('h1') || mainHeading(doc, jl);
     let root = h ? detailRoot(doc, h, jl) : (doc.querySelector('main') || doc.body);
     if (root.parentElement && root.parentElement !== doc.body && root.parentElement !== doc.documentElement) root = root.parentElement;
-    const SKIP = 'script,style,noscript,svg,template,iframe,nav,header[role="banner"],[role="navigation"],input,textarea,select,[class*="msg-overlay" i],[class*="messag" i],[aria-label*="messag" i],#internship-tracker-root';
+    const SKIP = 'script,style,noscript,svg,template,iframe,nav,header[role="banner"],[role="navigation"],input,textarea,select,[class*="msg-overlay" i],[class*="messag" i],[aria-label*="messag" i],#job-tracker-root';
     const ATTRS = /^(id|role|aria-label|aria-level|alt|data-[\w-]+|class|href)$/;
     const out = [];
     const walk = (el, depth) => {
@@ -726,7 +726,7 @@
     const id = new URLSearchParams(loc.search).get('currentJobId');
     if (id) url += '?currentJobId=' + id;
     return [
-      'Internship Tracker page info',
+      'Job Tracker page info',
       'Page: ' + url,
       'Tab title: ' + clean(doc.title),
       'What the extension found:',

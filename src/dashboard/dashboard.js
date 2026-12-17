@@ -1,4 +1,4 @@
-/* Internship Tracker — dashboard */
+/* Job Tracker — dashboard */
 'use strict';
 
 const STORAGE_KEY = 'applications';
@@ -155,7 +155,7 @@ $('#export').addEventListener('click', () => {
   const blob = new Blob(['﻿' + toCSV(visibleApps())], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `internship-tracker-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `job-tracker-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });

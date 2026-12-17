@@ -1,8 +1,8 @@
-# Privacy Policy — Internship Tracker
+# Privacy Policy — Job Tracker
 
 _Last updated: December 15, 2026_
 
-Internship Tracker ("the extension") is a free Chrome extension that helps students keep track of internship and job applications. This policy explains what data the extension handles and what it does with it.
+Job Tracker ("the extension") is a free Chrome extension that helps students keep track of internship and job applications. This policy explains what data the extension handles and what it does with it.
 
 ## The short version
 

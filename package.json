@@ -1,12 +1,12 @@
 {
-  "name": "internship-tracker",
+  "name": "job-tracker",
   "version": "1.0.0",
   "private": true,
   "description": "Chrome extension to track internship and job applications",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node tests/e2e.mjs",
-    "zip": "rm -f internship-tracker.zip && zip -r internship-tracker.zip manifest.json icons src -x '*.DS_Store'"
+    "zip": "rm -f job-tracker.zip && zip -r job-tracker.zip manifest.json icons src -x '*.DS_Store'"
   },
   "devDependencies": {
     "jsdom": "^25.0.0"

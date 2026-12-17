@@ -1,4 +1,4 @@
-/* Internship Tracker — floating "Save" button and edit panel.
+/* Job Tracker — floating "Save" button and edit panel.
  * Lives in a shadow root so the host page's CSS can't break it. */
 (function () {
   'use strict';
@@ -22,7 +22,7 @@
   ];
 
   const host = document.createElement('div');
-  host.id = 'internship-tracker-root';
+  host.id = 'job-tracker-root';
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;bottom:0;right:0;';
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
@@ -69,7 +69,7 @@
   </style>
   <button class="fab" part="fab"><span class="lbl">＋ Save job</span><span class="x" title="Hide on this page">✕</span></button>
   <form class="panel" hidden>
-    <div class="hd"><div><h2>Save to Internship Tracker</h2><small>Check the details, then save.</small></div>
+    <div class="hd"><div><h2>Save to Job Tracker</h2><small>Check the details, then save.</small></div>
       <button type="button" class="close" aria-label="Close">×</button></div>
     ${FIELDS.map(([k, l, t]) => `<label>${l}<input name="${k}" type="${t}" ${k === 'title' ? 'required' : ''}></label>`).join('')}
     <label>Status<select name="status">${STATUSES.map((s) => `<option>${s}</option>`).join('')}</select></label>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Internship Tracker",
-  "version": "1.4.0",
-  "description": "Save internship and job postings in one click, track application status, and get deadline reminders.",
+  "name": "Job Tracker",
+  "version": "1.5.0",
+  "description": "Save job and internship postings in one click, track application status, and get deadline reminders.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -10,7 +10,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Save this job to Internship Tracker",
+    "default_title": "Save this job to Job Tracker",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

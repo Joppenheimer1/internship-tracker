@@ -1,4 +1,4 @@
-# Internship Tracker
+# Job Tracker
 
 A free Chrome extension (Manifest V3) that helps college students track internship and job applications.
 
@@ -41,16 +41,23 @@ Job sites change their HTML often. If a field stops filling in, click **Fields w
 
 To add a new site: add an entry to `sites` in `parsers.js`, and add its URL pattern to `content_scripts.matches` in `manifest.json` if you want the floating button to appear there automatically.
 
-## Load it unpacked (for testing)
+## Install
 
-1. Open `chrome://extensions` in Chrome.
-2. Turn on **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select this folder (the one containing `manifest.json`).
-4. Pin the extension: puzzle-piece icon → pin **Internship Tracker**.
-5. Open a Handshake, Indeed, Greenhouse, Lever or Workday job: a **＋ Save job** button appears at the bottom right. On LinkedIn (or any other site), click the Internship Tracker toolbar icon instead.
-6. Open the dashboard from the panel's **Dashboard** button, or right-click the toolbar icon → **Options**.
+**Repo:** https://github.com/Joppenheimer1/internship-tracker
 
-After editing code, click the reload ↻ icon on the extension's card in `chrome://extensions`, then refresh any open job pages.
+**Direct download:** https://github.com/Joppenheimer1/internship-tracker/archive/refs/heads/main.zip
+
+1. Download the zip above and unzip it. Keep the folder somewhere permanent (for example `Documents`), because Chrome loads the extension from it.
+2. Open `chrome://extensions` in Chrome.
+3. Turn on **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select the unzipped folder, `internship-tracker-main` (the one containing `manifest.json`).
+5. Pin the extension: puzzle-piece icon → pin **Job Tracker**.
+6. Open a Handshake, Indeed, Greenhouse, Lever or Workday job: a **＋ Save job** button appears at the bottom right. On LinkedIn (or any other site), click the Job Tracker toolbar icon instead.
+7. Open the dashboard from the panel's **Dashboard** button, or right-click the toolbar icon → **Options**.
+
+**To update:** download the zip again, unzip it over the same folder, then click the reload ↻ icon on Job Tracker's card in `chrome://extensions`. Your saved jobs are kept.
+
+If you're editing the code, click the reload ↻ icon on the extension's card in `chrome://extensions`, then refresh any open job pages.
 
 **Check reminders:** on the dashboard, click **Test notification**. If nothing appears, make sure notifications are allowed for Chrome in your operating system's settings (macOS: System Settings → Notifications → Google Chrome; Windows: Settings → System → Notifications).
 
@@ -83,7 +90,7 @@ Note: Chrome 137+ ignores the `--load-extension` flag, so the e2e script loads t
    ```bash
    npm run zip
    ```
-   This creates `internship-tracker.zip` containing only `manifest.json`, `icons/` and `src/`.
+   This creates `job-tracker.zip` containing only `manifest.json`, `icons/` and `src/`.
 3. **Register** at the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). There is a one-time $5 registration fee, and you must verify your email.
 4. **New item** → upload the zip.
 5. **Store listing:** description, category (*Productivity* or *Tools*), at least one screenshot (1280×800 or 640×400), and a 440×280 promo tile.

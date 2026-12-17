@@ -1,4 +1,4 @@
-/* Internship Tracker — background service worker.
+/* Job Tracker — background service worker.
  * Owns writes to storage, deadline alarms and notifications. */
 'use strict';
 
@@ -124,7 +124,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return { ok: true };
       case 'IT_TEST_REMINDER': { // used by the dashboard "Send test notification" button
         chrome.notifications.create({ type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-          title: 'Internship Tracker', message: 'Reminders are working! You\'ll be notified 3 days and 1 day before deadlines.' });
+          title: 'Job Tracker', message: 'Reminders are working! You\'ll be notified 3 days and 1 day before deadlines.' });
         return { ok: true };
       }
       default: return { ok: false, error: 'unknown message' };
